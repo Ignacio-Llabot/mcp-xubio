@@ -14,10 +14,10 @@ export type SwaggerParam = {
   description?: string;
 };
 
-// `params` is declared but unread — the rule is positional, not schema-driven:
-// whatever matches a {placeholder} is a path value, everything left over is a query param,
-// declared or not. Ceiling: an arg the API does not know about is still sent. Upgrade path:
-// filter against `params` here. Do that only if Xubio starts rejecting unknown query keys.
+// `params` is unread — the rule is positional: {placeholder}s take path values,
+// everything left over becomes a query param. Over MCP an undeclared arg cannot reach here
+// at all (the SDK's zod validation strips unknown keys first — verified against the real SDK
+// over InMemoryTransport). Kept in the signature for interface stability.
 export function buildUrl(
   path: string,
   params: SwaggerParam[],
@@ -42,9 +42,16 @@ export const tokenCache = { value: null as string | null, exp: 0 };
 
 export async function getToken(): Promise<string> {
   if (tokenCache.value && Date.now() < tokenCache.exp) return tokenCache.value;
-  const basic = Buffer.from(
-    `${process.env.XUBIO_CLIENT_ID}:${process.env.XUBIO_SECRET_ID}`,
-  ).toString("base64");
+  const { XUBIO_CLIENT_ID: id, XUBIO_SECRET_ID: secret } = process.env;
+  // Without this, unset vars are sent as the literal "undefined:undefined" and Xubio answers
+  // "Client authentication failed" — telling someone who merely forgot to export the vars
+  // that their credentials are wrong, whose rational next step is rotating a working secret.
+  if (!id || !secret) {
+    throw new Error(
+      "XUBIO_CLIENT_ID / XUBIO_SECRET_ID are not set in this server's environment",
+    );
+  }
+  const basic = Buffer.from(`${id}:${secret}`).toString("base64");
   const res = await fetch("https://xubio.com/API/1.1/TokenEndpoint", {
     method: "POST",
     headers: { Authorization: `Basic ${basic}` },
@@ -71,8 +78,8 @@ export async function handle(
   params: SwaggerParam[],
   args: Record<string, unknown>,
 ) {
-  // one catch-all so a bad token (or a dead network) surfaces as isError too,
-  // not as an opaque transport failure. Ceiling: it also swallows our own bugs.
+  // catch-all so in-process callers get isError too. Redundant over MCP — the SDK
+  // already wraps CallTool and returns this exact shape. Ceiling: it hides our own bugs.
   try {
     const token = await getToken();
     const res = await fetch(buildUrl(path, params, args), {
@@ -110,17 +117,21 @@ const spec = JSON.parse(readFileSync(new URL("../swagger.json", import.meta.url)
   paths: Record<string, { get?: { operationId: string; summary?: string; description?: string; parameters?: SwaggerParam[] } }>;
 };
 
-const only = process.env.XUBIO_TOOLS?.split(",").map((s) => s.trim());
+// filter(Boolean): a blank XUBIO_TOOLS means "no filter", not "match nothing". Registering
+// zero tools makes the SDK omit the tools capability, so tools/list answers -32601.
+const only = process.env.XUBIO_TOOLS?.split(",").map((s) => s.trim()).filter(Boolean);
 
 // /comprobanteVentaBean and /comprobanteCompraBean paginate via HTTP headers
 // (minimalVersion, lastTransactionID, limit) documented only in prose — they are NOT
 // swagger parameters, so this generator cannot see them. Ceiling: one un-paginated page
 // per call, which is fine until an account is big enough to time out. Upgrade path: a
 // per-endpoint header override map passed into the fetch. Add it when that actually happens.
+let registered = 0;
 for (const [path, item] of Object.entries(spec.paths)) {
   // GET only. The write paths (/facturar, /solicitarCAE, ...) hit AFIP; v1 is read-only.
   const op = item.get;
-  if (!op || (only && !only.includes(op.operationId))) continue;
+  if (!op || (only?.length && !only.includes(op.operationId))) continue;
+  registered++;
   server.registerTool(
     op.operationId,
     {
@@ -132,6 +143,13 @@ for (const [path, item] of Object.entries(spec.paths)) {
   );
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Fail loudly, like toRawShape above: a typo'd filter would otherwise look like a broken
+// server (-32601) rather than a misconfigured one.
+if (registered === 0) {
+  throw new Error(`XUBIO_TOOLS matched no operationId: ${process.env.XUBIO_TOOLS}`);
+}
+
+// argv[1] is undefined under `node -e` / the REPL, where pathToFileURL would throw.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await server.connect(new StdioServerTransport());
 }

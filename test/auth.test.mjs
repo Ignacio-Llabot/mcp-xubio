@@ -68,13 +68,37 @@ test("first handle() fetches the token, then the API, with the right headers", a
 });
 
 test("caching: expires_in 3600 means the second call only hits the API", async () => {
-  queued.push({ body: "[]" });
+  // Self-contained: this used to inherit callCount from the preceding test, so it only
+  // passed when the whole file ran in order and said nothing on its own.
+  reset();
+  queued.push(token(), { body: "[]" }, { body: "[]" });
 
+  await handle("/clienteBean", [], {});
   await handle("/productoBean", [], {});
 
+  // 3 fetches for 2 calls: the token is minted once and reused.
   assert.equal(fetchMock.mock.callCount(), 3);
+  assert.match(calls[0].url, /\/TokenEndpoint$/);
   assert.ok(!calls[2].url.includes("TokenEndpoint"), calls[2].url);
   assert.equal(calls[2].headers.get("authorization"), "Bearer tok-1");
+});
+
+test("unset credentials say MISSING, not 'authentication failed'", async () => {
+  reset();
+  const { XUBIO_CLIENT_ID: id, XUBIO_SECRET_ID: secret } = process.env;
+  delete process.env.XUBIO_CLIENT_ID;
+  delete process.env.XUBIO_SECRET_ID;
+  try {
+    const result = await handle("/clienteBean", [], {});
+    // Never reaches the network: a config mistake must not look like a rejected credential,
+    // whose rational next step is rotating a perfectly good secret.
+    assert.equal(fetchMock.mock.callCount(), 0);
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /are not set/);
+  } finally {
+    process.env.XUBIO_CLIENT_ID = id;
+    process.env.XUBIO_SECRET_ID = secret;
+  }
 });
 
 test("skew: expires_in 60 means an effective TTL of 0, so the token is re-fetched", async () => {

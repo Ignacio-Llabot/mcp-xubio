@@ -1,0 +1,5 @@
+# core.autocrlf=true is set locally, so a fresh clone would check src/index.ts out with CRLF
+# while the committed blob is LF. Two tests assert the comment blocks verbatim
+# against the raw bytes, so without this a clean clone fails a suite that passes here — no
+# source change, red tests. Reproduced by actually cloning before adding this file.
+* text=auto eol=lf

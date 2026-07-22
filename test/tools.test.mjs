@@ -46,6 +46,28 @@ const CLIENTE_PROPS = [
   "email",
 ];
 
+test("a blank XUBIO_TOOLS means no filter, not zero tools", async () => {
+  // Registering zero tools makes the SDK omit the tools capability, so tools/list answers
+  // -32601 Method not found and the server looks broken rather than misconfigured.
+  for (const blank of ["", "   ", ",,"]) {
+    const { tools } = await list({ XUBIO_TOOLS: blank });
+    assert.equal(tools.length, 52, `XUBIO_TOOLS=${JSON.stringify(blank)}`);
+  }
+});
+
+test("an XUBIO_TOOLS that matches nothing fails loudly at startup", async () => {
+  // A typo'd filter must not yield a silently toolless server answering -32601.
+  const env = { ...process.env, XUBIO_TOOLS: "getNoSuchBeanz" };
+  const child = spawn(process.execPath, ["dist/index.js"], { env, stdio: ["pipe", "pipe", "pipe"] });
+  let err = "";
+  child.stderr.setEncoding("utf8").on("data", (d) => (err += d));
+  child.stdin.end(FRAMES.join("\n") + "\n");
+  const code = await new Promise((resolve) => child.on("close", resolve));
+
+  assert.notEqual(code, 0, "server should exit non-zero");
+  assert.match(err, /XUBIO_TOOLS matched no operationId: getNoSuchBeanz/);
+});
+
 test("clean env lists all 52 GET tools", async () => {
   const { code, err, tools } = await list();
   assert.equal(tools.length, 52, `stderr: ${err}`);
@@ -99,7 +121,12 @@ test("XUBIO_TOOLS narrows the set to two, trimming whitespace", async () => {
 });
 
 test("the ping scaffold is gone and the pagination ceiling is recorded", () => {
-  assert.ok(!/ping/.test(SRC), "ping still present in src/index.ts");
+  // Match the tool, not the substring: a bare /ping/ also fires on ordinary English in a
+  // comment ("mapping", "stripping"), which would fail this suite for no reason.
+  assert.ok(
+    !/registerTool\(\s*["']ping["']|"ping"/.test(SRC),
+    "ping tool still present in src/index.ts",
+  );
   assert.ok(
     SRC.includes(
       `// /comprobanteVentaBean and /comprobanteCompraBean paginate via HTTP headers
