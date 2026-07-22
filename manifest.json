@@ -1,0 +1,39 @@
+{
+  "manifest_version": "0.2",
+  "name": "mcp-xubio",
+  "display_name": "Xubio",
+  "version": "0.1.0",
+  "description": "Consultá tus clientes, facturas, productos y saldos de Xubio desde Claude.",
+  "long_description": "Conecta tu cuenta de Xubio con Claude para consultar información contable en lenguaje natural: clientes, facturas de venta y compra, productos, stock, asientos, saldos y más. Es de solo lectura: no factura, no cobra ni modifica nada en tu cuenta. Requiere el plan PLUS o superior de Xubio.",
+  "author": {
+    "name": "mcp-xubio"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "dist/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/dist/index.js"],
+      "env": {
+        "XUBIO_CLIENT_ID": "${user_config.xubio_client_id}",
+        "XUBIO_SECRET_ID": "${user_config.xubio_secret_id}"
+      }
+    }
+  },
+  "user_config": {
+    "xubio_client_id": {
+      "type": "string",
+      "title": "Client ID de Xubio",
+      "description": "En Xubio: Configuración → Integraciones → API de Xubio → Nueva App Cliente. Copiá el Client_id.",
+      "required": true,
+      "sensitive": true
+    },
+    "xubio_secret_id": {
+      "type": "string",
+      "title": "Secret ID de Xubio",
+      "description": "El Secret_id de la misma App Cliente. Se guarda cifrado en tu equipo, no en un archivo de texto.",
+      "required": true,
+      "sensitive": true
+    }
+  }
+}

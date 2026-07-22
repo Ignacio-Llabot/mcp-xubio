@@ -1,0 +1,14 @@
+# Leading slash anchors to the bundle root — WITHOUT it, "tasks/" also matches
+# node_modules/@modelcontextprotocol/sdk/.../experimental/tasks/ and breaks the SDK import.
+# Our own source/dev files; dist/ + swagger.json + runtime node_modules ship.
+/src/
+/test/
+/tsconfig.json
+/.gitattributes
+/*.mcpb
+
+# exclude the two devDependencies by name so `mcpb pack` runs from a normal dev
+# checkout with no prune/restore dance. Ceiling: a new dev dep bloats the bundle (never breaks
+# it) until listed here. These two have zero runtime deps, so nothing transitive leaks.
+/node_modules/typescript/
+/node_modules/@types/
