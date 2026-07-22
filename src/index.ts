@@ -126,14 +126,31 @@ const only = process.env.XUBIO_TOOLS?.split(",").map((s) => s.trim()).filter(Boo
 // swagger parameters, so this generator cannot see them. Ceiling: one un-paginated page
 // per call, which is fine until an account is big enough to time out. Upgrade path: a
 // per-endpoint header override map passed into the fetch. Add it when that actually happens.
+
+// Xubio recycles operationIds: the name lies even though the description is right (gets is
+// productos, getClienteBeans_1 is ordenes de compra). Under Claude Code's tool search the name
+// is the ONLY thing indexed until a search runs, so a wrong name is a wrong index entry.
+const RENAME: Record<string, string> = {
+  getClienteBeans_1: "getOrdenCompraBeans",
+  getClienteBeans_2: "getPresupuestoBeans",
+  gets: "getProductoCompraBeans",
+  gets_1: "getProductoVentaBeans",
+  getFacturaCompraBeans_1: "getPagoBeans",
+  getCategoriasFiscales: "getBancoBeans",
+  getCategoriasFiscales_1: "getCategoriaFiscalBeans",
+  getUrlPdf: "getUrlPdfComprobante",
+};
+
 let registered = 0;
 for (const [path, item] of Object.entries(spec.paths)) {
   // GET only. The write paths (/facturar, /solicitarCAE, ...) hit AFIP; v1 is read-only.
   const op = item.get;
-  if (!op || (only?.length && !only.includes(op.operationId))) continue;
+  if (!op) continue;
+  const name = RENAME[op.operationId] ?? op.operationId;
+  if (only?.length && !only.includes(name)) continue;
   registered++;
   server.registerTool(
-    op.operationId,
+    name,
     {
       description: [op.summary, op.description].filter(Boolean).join(" — "),
       // SDK 1.x wants the raw shape object. NOT z.object(shape). Do not "fix" this.

@@ -108,6 +108,46 @@ test("path params are required and z.number().int() serialises to integer", asyn
   assert.equal(t.inputSchema.properties.id.type, "integer");
 });
 
+test("recycled Xubio operationIds are renamed to what they actually return", async () => {
+  const { tools } = await list();
+  const names = new Set(tools.map((t) => t.name));
+  // new name -> the stale operationId it replaces (spec ships these under a lying name).
+  const renamed = {
+    getOrdenCompraBeans: "getClienteBeans_1",
+    getPresupuestoBeans: "getClienteBeans_2",
+    getProductoCompraBeans: "gets",
+    getProductoVentaBeans: "gets_1",
+    getPagoBeans: "getFacturaCompraBeans_1",
+    getBancoBeans: "getCategoriasFiscales",
+    getCategoriaFiscalBeans: "getCategoriasFiscales_1",
+    getUrlPdfComprobante: "getUrlPdf",
+  };
+  for (const [neu, old] of Object.entries(renamed)) {
+    assert.ok(names.has(neu), `renamed tool ${neu} missing`);
+    assert.ok(!names.has(old), `stale operationId ${old} still registered`);
+  }
+  // The real getClienteBeans (the actual Clientes endpoint) must survive untouched.
+  assert.ok(names.has("getClienteBeans"), "real getClienteBeans lost in the rename");
+  assert.equal(tools.length, 52);
+});
+
+test("XUBIO_TOOLS matches the renamed name, not the stale operationId", async () => {
+  const { tools } = await list({ XUBIO_TOOLS: "getProductoCompraBeans" });
+  assert.equal(tools.length, 1);
+  assert.equal(tools[0].name, "getProductoCompraBeans");
+
+  // The old id "gets" must no longer match anything. Spawn directly, not via list(): its
+  // close-handler assert.ok would surface a matchless server as an uncaught exception.
+  const env = { ...process.env, XUBIO_TOOLS: "gets" };
+  const child = spawn(process.execPath, ["dist/index.js"], { env, stdio: ["pipe", "pipe", "pipe"] });
+  let err = "";
+  child.stderr.setEncoding("utf8").on("data", (d) => (err += d));
+  child.stdin.end(FRAMES.join("\n") + "\n");
+  const code = await new Promise((resolve) => child.on("close", resolve));
+  assert.notEqual(code, 0, "filtering by the stale id 'gets' should fail loudly");
+  assert.match(err, /XUBIO_TOOLS matched no operationId: gets/);
+});
+
 test("XUBIO_TOOLS narrows the set to one", async () => {
   const { tools } = await list({ XUBIO_TOOLS: "getClienteBeans" });
   assert.equal(tools.length, 1);
