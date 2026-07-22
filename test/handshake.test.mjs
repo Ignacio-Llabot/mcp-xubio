@@ -35,11 +35,11 @@ test("initialize and tools/list over stdio", async () => {
 
   const list = messages.find((m) => m.id === 2);
   assert.ok(list, "no response with id 2");
-  assert.equal(list.result.tools.length, 1);
-  assert.equal(list.result.tools[0].name, "ping");
+  const tool = list.result.tools.find((t) => t.name === "getClienteBeans");
+  assert.ok(tool, "getClienteBeans missing from tools/list");
   // Proves inputSchema was a ZodRawShape, not z.object({...}).
-  assert.equal(list.result.tools[0].inputSchema.type, "object");
-  assert.equal(list.result.tools[0].inputSchema.properties.name.type, "string");
+  assert.equal(tool.inputSchema.type, "object");
+  assert.equal(tool.inputSchema.properties.nombre.type, "string");
 
   assert.equal(code, 0, `child exited ${code}. stderr: ${err}`);
 });
