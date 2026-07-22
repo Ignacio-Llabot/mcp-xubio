@@ -38,6 +38,53 @@ export function buildUrl(
   return `https://xubio.com/API/1.1${filled}${suffix ? `?${suffix}` : ""}`;
 }
 
+export const tokenCache = { value: null as string | null, exp: 0 };
+
+export async function getToken(): Promise<string> {
+  if (tokenCache.value && Date.now() < tokenCache.exp) return tokenCache.value;
+  const basic = Buffer.from(
+    `${process.env.XUBIO_CLIENT_ID}:${process.env.XUBIO_SECRET_ID}`,
+  ).toString("base64");
+  const res = await fetch("https://xubio.com/API/1.1/TokenEndpoint", {
+    method: "POST",
+    headers: { Authorization: `Basic ${basic}` },
+    // Basic auth alone gets "HTTP 400: PARAMETRO_GRANT_TYPE is REQUIRED" from the live
+    // endpoint — observed, not guessed. URLSearchParams sets the form content-type for us.
+    body: new URLSearchParams({ grant_type: "client_credentials" }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+  const body = (await res.json()) as { access_token: string; expires_in: number };
+  tokenCache.value = body.access_token;
+  // 60s of clock skew between Xubio minting the token and us actually using it.
+  tokenCache.exp = Date.now() + (body.expires_in - 60) * 1000;
+  return body.access_token;
+}
+
+const fail = (text: string) => ({ isError: true, content: [{ type: "text" as const, text }] });
+
+// the swagger spec declares list responses as a single object (e.g. ClienteBean)
+// where the API actually returns an array. We pass the JSON body through untouched, so the
+// mismatch costs nothing. Do not "fix" it by validating against the declared schema — that
+// would reject every list response.
+export async function handle(
+  path: string,
+  params: SwaggerParam[],
+  args: Record<string, unknown>,
+) {
+  // one catch-all so a bad token (or a dead network) surfaces as isError too,
+  // not as an opaque transport failure. Ceiling: it also swallows our own bugs.
+  try {
+    const token = await getToken();
+    const res = await fetch(buildUrl(path, params, args), {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+    });
+    if (!res.ok) return fail(`HTTP ${res.status}: ${await res.text()}`);
+    return { content: [{ type: "text" as const, text: JSON.stringify(await res.json()) }] };
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : String(e));
+  }
+}
+
 // The Xubio spec's GET params use exactly three types across all 52 operations. Verified.
 const ZOD_BY_TYPE = {
   string: z.string(),
@@ -81,8 +128,7 @@ for (const [path, item] of Object.entries(spec.paths)) {
       // SDK 1.x wants the raw shape object. NOT z.object(shape). Do not "fix" this.
       inputSchema: toRawShape(op.parameters),
     },
-    // stub handler, wired to the real fetch in Task 4.
-    async () => ({ content: [{ type: "text" as const, text: `not wired yet: ${path}` }] }),
+    async (args: Record<string, unknown>) => handle(path, op.parameters ?? [], args),
   );
 }
 
