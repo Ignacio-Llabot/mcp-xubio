@@ -6,7 +6,13 @@
   "description": "Consultá tus clientes, facturas, productos y saldos de Xubio desde Claude.",
   "long_description": "Conecta tu cuenta de Xubio con Claude para consultar información contable en lenguaje natural: clientes, facturas de venta y compra, productos, stock, asientos, saldos y más. Es de solo lectura: no factura, no cobra ni modifica nada en tu cuenta. Requiere el plan PLUS o superior de Xubio.",
   "author": {
-    "name": "mcp-xubio"
+    "name": "Ignacio Martín Llabot",
+    "url": "https://github.com/Ignacio-Llabot"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ignacio-Llabot/mcp-xubio"
   },
   "server": {
     "type": "node",
