@@ -4,6 +4,9 @@ Un servidor MCP que expone la API de contabilidad de [Xubio](https://xubio.com) 
 herramientas para Claude, así podés consultar clientes, facturas, productos y saldos hablando
 en lenguaje natural en vez de navegar la interfaz web.
 
+> **¿Sos contador y solo querés instalarlo?** Guía paso a paso con capturas y descarga en un
+> clic: **https://ignacio-llabot.github.io/mcp-xubio/**
+
 **Solo lectura.** Las 52 herramientas son endpoints `GET`. Los endpoints de escritura de Xubio
 crean comprobantes fiscales reales y piden el CAE a la AFIP — esos quedan deliberadamente afuera.
 

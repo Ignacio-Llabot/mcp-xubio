@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xubio para Claude: consultá tu contabilidad hablando</title>
+<meta name="description" content="Extensión de Claude Desktop para consultar tus clientes, facturas, productos y saldos de Xubio en lenguaje natural. Solo lectura. Instalación con un clic.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="Xubio para Claude">
+<meta property="og:description" content="Consultá tus clientes, facturas, productos y saldos de Xubio desde Claude, hablando en lenguaje natural. Solo lectura.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M9 11h14M9 16h9' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='22' cy='21' r='2.2' fill='white'/%3E%3C/svg%3E">
+<style>
+  /* Design tokens: one teal accent for light and dark, a single radius scale,
+     and subtle fade-in motion that respects prefers-reduced-motion. */
+  :root{
+    --maxw:1120px;
+    --bg:#f7f9fb; --surface:#ffffff; --surface-2:#eef2f7;
+    --text:#0f172a; --muted:#51617a; --line:#e2e8f0;
+    --accent:#0f766e; --accent-strong:#115e59; --accent-soft:#d6f2ee; --on-accent:#ffffff;
+    --shadow:0 1px 2px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.06);
+    --r-surface:16px; --r-ctrl:10px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0b1120; --surface:#111a2c; --surface-2:#16223a;
+      --text:#e6edf6; --muted:#93a1b8; --line:#24324c;
+      --accent:#2dd4bf; --accent-strong:#5eead4; --accent-soft:#123534; --on-accent:#04211d;
+      --shadow:0 1px 2px rgba(0,0,0,.3), 0 10px 28px rgba(0,0,0,.35);
+    }
+  }
+
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:17px; line-height:1.6; -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  .wrap{max-width:var(--maxw); margin:0 auto; padding:0 24px}
+  a{color:var(--accent-strong); text-underline-offset:3px}
+  h1,h2,h3{margin:0; letter-spacing:-.02em; line-height:1.1}
+  h1{font-size:clamp(2rem,4.4vw,2.8rem); font-weight:800; text-wrap:balance}
+  h2{font-size:clamp(1.5rem,3vw,2.1rem); font-weight:750}
+  h3{font-size:1.12rem; font-weight:700; letter-spacing:-.01em}
+  p{margin:0}
+  svg.ic{width:1.25em; height:1.25em; flex:none; vertical-align:middle}
+
+  section{padding:80px 0; border-top:1px solid var(--line); scroll-margin-top:78px}
+  .lead{color:var(--muted); font-size:1.15rem; max-width:60ch}
+  .eyebrow{
+    display:inline-flex; align-items:center; gap:8px;
+    font-size:.8rem; font-weight:650; letter-spacing:.04em;
+    color:var(--accent-strong); background:var(--accent-soft);
+    padding:6px 12px; border-radius:999px;
+  }
+
+  /* ---- Nav ---- */
+  header.nav{
+    position:sticky; top:0; z-index:50; height:62px;
+    background:color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter:blur(10px); border-bottom:1px solid var(--line);
+  }
+  .nav .wrap{height:100%; display:flex; align-items:center; justify-content:space-between; gap:16px}
+  .brand{display:inline-flex; align-items:center; gap:10px; font-weight:750; letter-spacing:-.01em; color:var(--text); text-decoration:none}
+  .brand .mark{width:30px; height:30px; border-radius:8px; background:var(--accent); color:var(--on-accent); display:grid; place-items:center}
+  .brand .mark svg{width:18px; height:18px}
+  .nav-actions{display:flex; align-items:center; gap:14px}
+  .nav-actions .ghost{color:var(--muted); text-decoration:none; font-weight:600; display:inline-flex; align-items:center; gap:7px}
+  .nav-actions .ghost:hover{color:var(--text)}
+  .nav-actions .ghost .label{display:inline}
+  @media (max-width:560px){ .nav-actions .ghost .label{display:none} }
+
+  /* ---- Buttons ---- */
+  .btn{
+    display:inline-flex; align-items:center; gap:9px; justify-content:center;
+    font-weight:700; font-size:1rem; text-decoration:none; white-space:nowrap;
+    padding:12px 20px; border-radius:var(--r-ctrl); border:1px solid transparent;
+    transition:transform .15s ease, box-shadow .15s ease, background .15s ease;
+  }
+  .btn.primary{background:var(--accent); color:var(--on-accent); box-shadow:var(--shadow)}
+  .btn.primary:hover{background:var(--accent-strong); transform:translateY(-1px)}
+  .btn.primary:active{transform:translateY(0)}
+  .btn.secondary{background:transparent; color:var(--text); border-color:var(--line)}
+  .btn.secondary:hover{border-color:var(--muted); transform:translateY(-1px)}
+  .btn.sm{padding:9px 16px; font-size:.94rem}
+  .cta-row{display:flex; flex-wrap:wrap; gap:12px; align-items:center}
+
+  /* ---- Hero (asymmetric split) ---- */
+  .hero{border-top:none; padding:72px 0 84px}
+  .hero .grid{display:grid; grid-template-columns:1.05fr .95fr; gap:56px; align-items:center}
+  .hero h1{margin:18px 0 0}
+  .hero .lead{margin:18px 0 28px}
+  @media (max-width:860px){
+    .hero .grid{grid-template-columns:1fr; gap:36px}
+  }
+
+  /* Example conversation card */
+  .demo{
+    background:var(--surface); border:1px solid var(--line);
+    border-radius:var(--r-surface); box-shadow:var(--shadow); padding:20px; position:relative;
+  }
+  .demo .tag{
+    position:absolute; top:14px; right:14px; font-size:.72rem; font-weight:650;
+    color:var(--muted); background:var(--surface-2); padding:3px 9px; border-radius:999px;
+  }
+  .msg{display:flex; gap:12px; padding:10px 4px}
+  .msg .who{
+    flex:none; width:34px; height:34px; border-radius:9px; display:grid; place-items:center;
+    font-size:.72rem; font-weight:700;
+  }
+  .msg.you .who{background:var(--surface-2); color:var(--muted)}
+  .msg.ai .who{background:var(--accent); color:var(--on-accent)}
+  .msg .body{padding-top:5px}
+  .msg .body b{font-weight:700}
+  .demo .divline{height:1px; background:var(--line); margin:4px 0}
+
+  /* ---- Example question chips (2x2) ---- */
+  .examples{display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:26px}
+  .q{
+    display:flex; gap:12px; align-items:flex-start;
+    background:var(--surface); border:1px solid var(--line); border-radius:var(--r-surface);
+    padding:16px 18px;
+  }
+  .q svg{color:var(--accent-strong); margin-top:2px}
+  @media (max-width:640px){ .examples{grid-template-columns:1fr} }
+
+  /* ---- Requirement duo ---- */
+  .duo{display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:26px}
+  .reqcard{background:var(--surface); border:1px solid var(--line); border-radius:var(--r-surface); padding:22px}
+  .reqcard .ico{width:42px; height:42px; border-radius:10px; background:var(--accent-soft); color:var(--accent-strong); display:grid; place-items:center; margin-bottom:14px}
+  .reqcard p{color:var(--muted); margin-top:6px}
+  @media (max-width:640px){ .duo{grid-template-columns:1fr} }
+
+  /* ---- Steps ---- */
+  .steps{display:grid; gap:20px; margin-top:30px}
+  .step{background:var(--surface); border:1px solid var(--line); border-radius:var(--r-surface); padding:26px}
+  .step-head{display:flex; align-items:center; gap:14px; margin-bottom:8px}
+  .num{
+    flex:none; width:36px; height:36px; border-radius:50%; background:var(--accent); color:var(--on-accent);
+    font-weight:750; display:grid; place-items:center;
+  }
+  .step ol{margin:12px 0 0; padding-left:22px; color:var(--text)}
+  .step ol li{margin-bottom:8px}
+  .step ol li::marker{color:var(--muted); font-weight:600}
+  .step p{color:var(--muted)}
+  code{
+    background:var(--surface-2); padding:2px 7px; border-radius:6px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.88em;
+  }
+  figure{margin:0}
+  .shots{display:grid; gap:16px; margin-top:20px; align-items:start}
+  .shots.two{grid-template-columns:1fr 1fr}
+  @media (max-width:640px){ .shots.two{grid-template-columns:1fr} }
+  .shot-full{margin-top:16px}
+  .shot-final{margin:16px auto 0; max-width:640px}
+  .shots img, .shot-full img, .shot-final img{
+    width:100%; height:auto; display:block;
+    border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow);
+  }
+  figcaption{color:var(--muted); font-size:.9rem; margin-top:8px; text-align:center}
+
+  .callout{
+    display:flex; gap:12px; align-items:flex-start; margin-top:18px;
+    background:var(--surface-2); border:1px solid var(--line); border-radius:var(--r-ctrl);
+    padding:14px 16px; font-size:.96rem;
+  }
+  .callout svg{color:var(--accent-strong); margin-top:2px}
+
+  /* ---- Probalo ---- */
+  .try{background:var(--surface); border:1px solid var(--line); border-radius:var(--r-surface); padding:26px; margin-top:22px}
+  .try .q{border:none; background:var(--surface-2); margin-top:14px}
+
+  /* ---- Security list ---- */
+  .seclist{display:grid; gap:16px; margin-top:24px; max-width:70ch}
+  .seclist li{display:flex; gap:14px; align-items:flex-start; list-style:none}
+  .seclist li .ico{flex:none; width:34px; height:34px; border-radius:9px; background:var(--accent-soft); color:var(--accent-strong); display:grid; place-items:center}
+  .seclist li p{color:var(--muted); margin-top:3px}
+  ul.seclist{padding:0; margin-top:24px}
+
+  /* ---- Footer ---- */
+  footer{border-top:1px solid var(--line); padding:44px 0; color:var(--muted); font-size:.94rem}
+  footer .flinks{display:flex; flex-wrap:wrap; gap:8px 22px; margin-top:14px}
+  footer a{color:var(--text); text-decoration:none; font-weight:600}
+  footer a:hover{color:var(--accent-strong)}
+  footer .disc{max-width:70ch}
+
+  /* ---- Motion (level 3), gated ---- */
+  .js .reveal{opacity:0; transform:translateY(18px)}
+  .js .reveal.in{opacity:1; transform:none; transition:opacity .6s ease, transform .6s cubic-bezier(.16,1,.3,1)}
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto}
+    *{animation:none !important; transition:none !important}
+    .js .reveal{opacity:1 !important; transform:none !important}
+  }
+</style>
+</head>
+<body>
+
+<!-- icon sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="i-download" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10"/><path d="m8 11 4 4 4-4"/><path d="M5 19h14"/></g>
+    <g id="i-chat" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/><path d="M8 9.5h8"/><path d="M8 12.5h5"/></g>
+    <g id="i-desktop" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></g>
+    <g id="i-plan" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="5"/><path d="M9.3 13.4 8 21l4-2.3L16 21l-1.3-7.6"/></g>
+    <g id="i-key" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m10.9 12.1 8-8"/><path d="M16 5h4v4"/></g>
+    <g id="i-shield" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 3 7.4 7 8.9 4-1.5 7-4.5 7-8.9V6z"/><path d="m9 11.5 2 2 4-4"/></g>
+    <g id="i-lock" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g>
+    <g id="i-code" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 8-4 4 4 4"/><path d="m15 8 4 4-4 4"/></g>
+    <g id="i-alert" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2.7 20h18.6z"/><path d="M12 10v4"/><path d="M12 17.5h.01"/></g>
+    <g id="i-arrow" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></g>
+    <path id="i-github" d="M12 .5C5.7.5.5 5.7.5 12a11.5 11.5 0 0 0 7.9 10.9c.6.1.8-.2.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.3.9.1-.7.4-1.2.7-1.5-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.4-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0C17 5 18 5.3 18 5.3c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .4.2.7.8.6A11.5 11.5 0 0 0 23.5 12C23.5 5.7 18.3.5 12 .5z"/>
+  </defs>
+</svg>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-chat"/></svg></span>
+      Xubio para Claude
+    </a>
+    <div class="nav-actions">
+      <a class="ghost" href="https://github.com/Ignacio-Llabot/mcp-xubio">
+        <svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#i-github"/></svg>
+        <span class="label">GitHub</span>
+      </a>
+      <a class="btn primary sm" href="https://github.com/Ignacio-Llabot/mcp-xubio/releases/latest/download/mcp-xubio.mcpb">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>
+        Descargar
+      </a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+
+<section class="hero">
+  <div class="wrap">
+    <div class="grid">
+      <div>
+        <span class="eyebrow">Extensión para Claude Desktop</span>
+        <h1>Consultá tu Xubio hablando con Claude.</h1>
+        <p class="lead">Preguntá por tus clientes, facturas, productos y saldos en lenguaje
+          natural. Sin planillas, sin navegar menús.</p>
+        <div class="cta-row">
+          <a class="btn primary" href="https://github.com/Ignacio-Llabot/mcp-xubio/releases/latest/download/mcp-xubio.mcpb">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>
+            Descargar extensión
+          </a>
+          <a class="btn secondary" href="#instalacion">
+            Cómo instalarla
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow"/></svg>
+          </a>
+        </div>
+      </div>
+
+      <div class="demo" aria-label="Ejemplo de conversación">
+        <span class="tag">Ejemplo</span>
+        <div class="msg you">
+          <div class="who">Vos</div>
+          <div class="body">¿Cuánto me debe Distribuidora del Sur?</div>
+        </div>
+        <div class="divline"></div>
+        <div class="msg ai">
+          <div class="who" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" style="color:var(--on-accent)"><use href="#i-chat"/></svg></div>
+          <div class="body">Distribuidora del Sur tiene <b>2 facturas impagas</b> por
+            <b>$184.300</b>. La más vieja venció el 12/07.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="ejemplos">
+  <div class="wrap">
+    <h2>¿Qué le puedo preguntar?</h2>
+    <p class="lead" style="margin-top:12px">Le hablás como a un asistente que ya conoce tu Xubio.
+      Es <b>solo lectura</b>: consulta tus datos, pero no factura, no cobra ni modifica nada.</p>
+    <div class="examples">
+      <div class="q reveal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg><span>Mostrame las facturas de venta de este mes.</span></div>
+      <div class="q reveal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg><span>¿Qué productos tengo con stock bajo?</span></div>
+      <div class="q reveal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg><span>¿Cuál es el saldo de mi cuenta banco?</span></div>
+      <div class="q reveal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg><span>¿Cuánto facturé a cada cliente este trimestre?</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="requisitos">
+  <div class="wrap">
+    <h2>Antes de empezar necesitás</h2>
+    <div class="duo">
+      <div class="reqcard reveal">
+        <div class="ico" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><use href="#i-desktop"/></svg></div>
+        <h3>Claude Desktop</h3>
+        <p>La app de escritorio de Claude, para Windows o Mac. Trae todo lo necesario adentro:
+          no instalás nada más.</p>
+      </div>
+      <div class="reqcard reveal">
+        <div class="ico" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><use href="#i-plan"/></svg></div>
+        <h3>Xubio con plan PLUS o superior</h3>
+        <p>La API de Xubio está disponible desde el plan PLUS. En planes menores no vas a poder
+          generar las credenciales.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="instalacion">
+  <div class="wrap">
+    <h2>Instalación en 3 pasos</h2>
+    <div class="steps">
+
+      <div class="step reveal">
+        <div class="step-head"><div class="num">1</div><h3>Descargá la extensión</h3></div>
+        <p>Bajá el archivo <code>mcp-xubio.mcpb</code> y acordate dónde lo guardaste. Lo vas a
+          instalar desde Claude en el paso 3.</p>
+        <div class="cta-row" style="margin-top:16px">
+          <a class="btn primary" href="https://github.com/Ignacio-Llabot/mcp-xubio/releases/latest/download/mcp-xubio.mcpb">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>
+            Descargar extensión
+          </a>
+        </div>
+      </div>
+
+      <div class="step reveal">
+        <div class="step-head"><div class="num">2</div><h3>Conseguí tus credenciales en Xubio</h3></div>
+        <p>Claude necesita dos claves para entrar a tu Xubio: un <b>Client ID</b> y un
+          <b>Secret ID</b>. Se generan una sola vez.</p>
+        <ol>
+          <li>Entrá a Xubio y andá a <b>Configuración → Integraciones → API de Xubio</b>.</li>
+          <li>Hacé clic en <b>Nuevo App Cliente</b>.</li>
+          <li>Ponele un <b>nombre</b> a la aplicación (cualquiera, por ejemplo "claude") y hacé
+            clic en <b>Guardar</b>.</li>
+          <li>Recién ahí aparecen el <code>Client_id</code> y el <code>Secret_id</code>. Copialos
+            con <b>Copiar al Portapapeles</b> y guardalos; los vas a pegar en el paso 3.</li>
+        </ol>
+        <div class="shots two">
+          <figure>
+            <img src="img/01-xubio-integraciones.png" loading="lazy"
+              alt="Xubio: menú Configuración → Integraciones → API de Xubio">
+            <figcaption>Configuración → Integraciones → API de Xubio.</figcaption>
+          </figure>
+          <figure>
+            <img src="img/02-xubio-api.png" loading="lazy"
+              alt="Xubio: pantalla API de Xubio con el botón Nuevo App Cliente">
+            <figcaption>Clic en "Nuevo App Cliente".</figcaption>
+          </figure>
+        </div>
+        <figure class="shot-full">
+          <img src="img/03-xubio-app-cliente.png" loading="lazy"
+            alt="Xubio: formulario de la App Cliente; el Client_id y el Secret_id están ocultos">
+          <figcaption>Ponele un nombre, guardá, y copiá el Client_id y el Secret_id.</figcaption>
+        </figure>
+        <div class="callout">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg>
+          <span>Tratá el <b>Secret ID</b> como una contraseña: no lo compartas ni lo pegues en
+            chats. Si se filtra, borrá la App Cliente en Xubio y creá una nueva.</span>
+        </div>
+      </div>
+
+      <div class="step reveal">
+        <div class="step-head"><div class="num">3</div><h3>Instalá el plugin en Claude Desktop</h3></div>
+        <p>La instalación se hace <b>desde adentro</b> de Claude Desktop; el doble clic al archivo
+          no la abre.</p>
+        <ol>
+          <li>En Claude Desktop, abrí <b>Configuración → Extensiones</b> y hacé clic en
+            <b>Advanced settings</b>.</li>
+          <li>Hacé clic en <b>Install Extension</b> y elegí el archivo <code>mcp-xubio.mcpb</code>
+            que descargaste.</li>
+          <li>Claude muestra la extensión; hacé clic en <b>Install</b>.</li>
+          <li>Pegá tu <b>Client ID</b> y tu <b>Secret ID</b> en el formulario y guardá.</li>
+          <li><b>Listo.</b> Verificá que la extensión quede <b>habilitada</b> (el switch en
+            <b>Enabled</b>).</li>
+        </ol>
+        <div class="shots two">
+          <figure>
+            <img src="img/04-desktop-extensiones.png" loading="lazy"
+              alt="Claude Desktop: Configuración → Extensiones, con el botón Advanced settings">
+            <figcaption>Configuración → Extensiones → Advanced settings.</figcaption>
+          </figure>
+          <figure>
+            <img src="img/05-desktop-install-extension.png" loading="lazy"
+              alt="Claude Desktop: ajustes avanzados con el botón Install Extension">
+            <figcaption>Clic en "Install Extension" y elegí el .mcpb.</figcaption>
+          </figure>
+          <figure>
+            <img src="img/06-desktop-dialogo.png" loading="lazy"
+              alt="Claude Desktop: diálogo de la extensión Xubio con el botón Install">
+            <figcaption>Se abre la extensión; clic en "Install".</figcaption>
+          </figure>
+          <figure>
+            <img src="img/07-desktop-credenciales.png" loading="lazy"
+              alt="Claude Desktop: formulario para pegar el Client ID y el Secret ID">
+            <figcaption>Pegá tu Client ID y tu Secret ID, y guardá.</figcaption>
+          </figure>
+        </div>
+        <figure class="shot-final">
+          <img src="img/08-desktop-habilitada.png" loading="lazy"
+            alt="Claude Desktop: la extensión mcp-xubio instalada y habilitada, con el switch Enabled en ON">
+          <figcaption>Listo: la extensión Xubio queda habilitada (Enabled).</figcaption>
+        </figure>
+        <div class="callout">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alert"/></svg>
+          <span>Claude te va a advertir que la extensión tendrá acceso a tu equipo. Es normal:
+            instalá solo extensiones en las que confiás, como esta (su código es abierto).</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<section id="probalo">
+  <div class="wrap">
+    <h2>Probalo</h2>
+    <p class="lead" style="margin-top:12px">Abrí una conversación nueva en Claude Desktop y escribí,
+      por ejemplo:</p>
+    <div class="try reveal">
+      <div class="q"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg><span>Mostrame mis últimas 10 facturas de venta.</span></div>
+      <p style="color:var(--muted); margin-top:16px">Si Claude te dice que las credenciales no están
+        o son inválidas, revisá que hayas pegado bien el Client ID y el Secret ID en el paso 3, y que
+        tu cuenta tenga plan PLUS o superior.</p>
+    </div>
+  </div>
+</section>
+
+<section id="seguridad">
+  <div class="wrap">
+    <h2>Seguridad y privacidad</h2>
+    <ul class="seclist">
+      <li>
+        <span class="ico" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><use href="#i-lock"/></svg></span>
+        <div><h3>Tus credenciales quedan cifradas</h3>
+          <p>Se guardan en el llavero de tu sistema (keychain de Windows o Mac), nunca en un archivo
+            de texto.</p></div>
+      </li>
+      <li>
+        <span class="ico" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><use href="#i-shield"/></svg></span>
+        <div><h3>Solo lectura</h3>
+          <p>La extensión solo consulta información. No emite comprobantes, no cobra ni modifica nada
+            en Xubio.</p></div>
+      </li>
+      <li>
+        <span class="ico" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><use href="#i-code"/></svg></span>
+        <div><h3>Código abierto</h3>
+          <p>Podés revisar exactamente qué hace en
+            <a href="https://github.com/Ignacio-Llabot/mcp-xubio">GitHub</a>. Licencia MIT.</p></div>
+      </li>
+    </ul>
+    <div class="callout" style="max-width:70ch">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-shield"/></svg>
+      <span>Aun siendo solo lectura, Claude accede a tus datos contables reales. Instalá la extensión
+        solo si confiás en tu equipo y en tu cuenta de Claude.</span>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="disc"><b>Proyecto no oficial hecho por la comunidad.</b> Sin afiliación, respaldo ni
+      soporte de Xubio. "Xubio" y las marcas relacionadas pertenecen a su respectivo dueño.</p>
+    <div class="flinks">
+      <a href="https://github.com/Ignacio-Llabot/mcp-xubio">Código en GitHub</a>
+      <a href="https://github.com/Ignacio-Llabot/mcp-xubio/blob/main/LICENSE">Licencia MIT</a>
+      <a href="https://github.com/Ignacio-Llabot/mcp-xubio#readme">Documentación técnica</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  document.documentElement.classList.add('js');
+  const els = document.querySelectorAll('.reveal');
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+    }, { threshold: 0.15 });
+    els.forEach(el => io.observe(el));
+  } else {
+    els.forEach(el => el.classList.add('in'));
+  }
+</script>
+
+</body>
+</html>
